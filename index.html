@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>按揭贷款计算器</title>
+    <!-- PWA 配置 -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="房贷计算">
+    <link rel="apple-touch-icon" href="icon.png"> <!-- 您需要准备一个 192x192 的 icon.png -->
+    
+    <style>
+        /* 原有样式保持不变，仅增加针对手机的全屏优化 */
+        :root { --primary-color: #2c3e50; --accent-color: #3498db; --bg-color: #f4f7f6; --card-bg: #ffffff; --text-color: #333; --border-radius: 12px; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg-color); color: var(--text-color); margin: 0; padding: 15px; display: flex; justify-content: center; -webkit-tap-highlight-color: transparent; }
+        .container { background-color: var(--card-bg); width: 100%; max-width: 600px; padding: 20px; border-radius: var(--border-radius); box-shadow: 0 4px 20px rgba(0,0,0,0.08); display: grid; grid-template-columns: 1fr; gap: 20px; }
+        h2 { text-align: center; color: var(--primary-color); margin: 10px 0 20px; border-bottom: 2px solid var(--accent-color); padding-bottom: 10px; font-size: 1.5em; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.95em; color: var(--primary-color); }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; background: #fff; transition: border-color 0.3s; }
+        input:focus, select:focus { border-color: var(--accent-color); outline: none; }
+        .hint { font-size: 0.8em; color: #7f8c8d; margin-top: 4px; }
+        button { background-color: var(--accent-color); color: white; border: none; padding: 15px; font-size: 1.1em; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; margin-top: 10px; box-shadow: 0 4px 6px rgba(52, 152, 219, 0.3); }
+        button:active { transform: scale(0.98); }
+        .result-section { background-color: #f8f9fa; padding: 20px; border-radius: var(--border-radius); border: 1px solid #e9ecef; margin-top: 10px; }
+        .summary-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .card { background: white; padding: 10px 5px; border-radius: 8px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .card-title { font-size: 0.75em; color: #7f8c8d; margin-bottom: 5px; }
+        .card-value { font-size: 1em; font-weight: bold; color: var(--primary-color); word-break: break-all; }
+        .chart-container { height: 180px; display: flex; align-items: flex-end; justify-content: space-around; padding-bottom: 10px; border-bottom: 1px solid #ddd; margin-bottom: 15px; }
+        .bar { width: 30%; text-align: center; position: relative; }
+        .bar-fill { width: 100%; border-radius: 6px 6px 0 0; position: absolute; bottom: 0; left: 0; transition: height 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .bar-label { position: absolute; bottom: -25px; width: 100%; font-size: 0.8em; color: #555; }
+        .bar-value { position: absolute; top: -25px; width: 100%; font-size: 0.85em; font-weight: bold; color: var(--primary-color); }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8em; margin-top: 15px; max-height: 300px; overflow-y: auto; display: block; -webkit-overflow-scrolling: touch; }
+        thead { position: sticky; top: 0; background-color: var(--primary-color); color: white; z-index: 2; }
+        th, td { padding: 10px 6px; text-align: right; border-bottom: 1px solid #eee; }
+        th:first-child, td:first-child { text-align: center; }
+        tbody tr:nth-child(even) { background-color: #f9f9f9; }
+        .error-msg { color: #e74c3c; font-size: 0.9em; margin-top: 5px; display: none; text-align: center; }
+        /* 隐藏滚动条但保留功能 */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>🏠 房贷计算器</h2>
+    <div class="input-section">
+        <div class="input-group">
+            <label for="loanAmount">贷款金额 (元)</label>
+            <input type="number" id="loanAmount" placeholder="例如：1000000" inputmode="decimal">
+        </div>
+        <div class="input-group">
+            <label for="loanMonths">贷款年限 (月)</label>
+            <input type="number" id="loanMonths" placeholder="例如：240" inputmode="numeric">
+            <div class="hint">直接输入月份数 (20年=240)</div>
+        </div>
+        <div class="input-group">
+            <label for="loanType">利率类型</label>
+            <select id="loanType" onchange="updateRatePlaceholder()">
+                <option value="commercial">普通商业贷款</option>
+                <option value="fund">公积金贷款</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label for="interestRate">年利率 (%)</label>
+            <input type="number" id="interestRate" step="0.01" placeholder="自动填充" inputmode="decimal">
+            <div class="hint" id="rateHint">参考利率加载中...</div>
+        </div>
+        <div class="input-group">
+            <label for="repaymentMethod">还款方式</label>
+            <select id="repaymentMethod">
+                <option value="equal-principal-interest">等额本息 (每月固定)</option>
+                <option value="equal-principal">等额本金 (逐月递减)</option>
+            </select>
+        </div>
+        <div id="errorMsg" class="error-msg"></div>
+        <button onclick="calculateLoan()">立即计算</button>
+    </div>
+
+    <div class="result-section" id="resultSection" style="display:none;">
+        <h3 style="margin:0 0 15px 0; color:var(--primary-color); font-size:1.2em;">计算结果</h3>
+        <div class="summary-cards">
+            <div class="card"><div class="card-title">首月还款</div><div class="card-value" id="resFirstMonth">-</div></div>
+            <div class="card"><div class="card-title">总利息</div><div class="card-value" id="resTotalInterest">-</div></div>
+            <div class="card"><div class="card-title">总还款额</div><div class="card-value" id="resTotalPayment">-</div></div>
+        </div>
+        <div class="chart-container" id="chartContainer">
+            <div class="bar"><div class="bar-value" id="chartPrincipalVal">-</div><div class="bar-fill" id="barPrincipal" style="height:0%; background:#2ecc71;"></div><div class="bar-label">本金</div></div>
+            <div class="bar"><div class="bar-value" id="chartInterestVal">-</div><div class="bar-fill" id="barInterest" style="height:0%; background:#e74c3c;"></div><div class="bar-label">利息</div></div>
+        </div>
+        <div style="overflow-x:hidden;">
+            <table id="resultTable">
+                <thead><tr><th>期数</th><th>月供</th><th>本金</th><th>利息</th><th>剩余</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 注册 Service Worker
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').then(() => console.log('SW Registered'));
+    }
+
+    const rates = { commercial: 3.15, fund: 2.85 };
+    function updateRatePlaceholder() {
+        const type = document.getElementById('loanType').value;
+        const input = document.getElementById('interestRate');
+        const hint = document.getElementById('rateHint');
+        if (!input.value) input.value = rates[type];
+        hint.innerText = type === 'commercial' ? "商贷参考：3.15%" : "公积金参考：2.85%";
+    }
+    updateRatePlaceholder();
+
+    function formatMoney(num) { return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function calculateLoan() {
+        const amount = parseFloat(document.getElementById('loanAmount').value);
+        const months = parseInt(document.getElementById('loanMonths').value);
+        const ratePercent = parseFloat(document.getElementById('interestRate').value);
+        const method = document.getElementById('repaymentMethod').value;
+        const errorMsg = document.getElementById('errorMsg');
+        const resultSection = document.getElementById('resultSection');
+
+        if (isNaN(amount) || amount <= 0 || isNaN(months) || months <= 0 || isNaN(ratePercent) || ratePercent < 0) {
+            errorMsg.style.display = 'block';
+            errorMsg.innerText = "请输入有效的正数数值！";
+            return;
+        }
+        errorMsg.style.display = 'none';
+        resultSection.style.display = 'block';
+
+        const monthlyRate = ratePercent / 100 / 12;
+        let totalInterest = 0, totalPayment = 0, schedule = [];
+
+        if (method === 'equal-principal-interest') {
+            if (monthlyRate === 0) {
+                const mPay = amount / months;
+                for (let i = 1; i <= months; i++) {
+                    schedule.push({ month: i, payment: mPay, principal: mPay, interest: 0, balance: amount - mPay * i });
+                }
+                totalPayment = amount;
+            } else {
+                const factor = Math.pow(1 + monthlyRate, months);
+                const monthlyPay = (amount * monthlyRate * factor) / (factor - 1);
+                let rem = amount;
+                for (let i = 1; i <= months; i++) {
+                    const interestPart = rem * monthlyRate;
+                    const principalPart = monthlyPay - interestPart;
+                    rem -= principalPart;
+                    if (rem < 0) rem = 0;
+                    schedule.push({ month: i, payment: monthlyPay, principal: principalPart, interest: interestPart, balance: rem });
+                    totalInterest += interestPart;
+                }
+                totalPayment = amount + totalInterest;
+                document.getElementById('resFirstMonth').innerText = formatMoney(monthlyPay);
+            }
+        } else {
+            const mPrincipal = amount / months;
+            let rem = amount;
+            for (let i = 1; i <= months; i++) {
+                const interestPart = rem * monthlyRate;
+                const payment = mPrincipal + interestPart;
+                rem -= mPrincipal;
+                if (rem < 0) rem = 0;
+                schedule.push({ month: i, payment: payment, principal: mPrincipal, interest: interestPart, balance: rem });
+                totalInterest += interestPart;
+            }
+            totalPayment = amount + totalInterest;
+            if (schedule.length > 0) document.getElementById('resFirstMonth').innerText = formatMoney(schedule[0].payment);
+        }
+
+        document.getElementById('resTotalInterest').innerText = formatMoney(totalInterest);
+        document.getElementById('resTotalPayment').innerText = formatMoney(totalPayment);
+        
+        // Chart
+        const total = amount + totalInterest;
+        document.getElementById('barPrincipal').style.height = (amount / total * 100) + '%';
+        document.getElementById('barInterest').style.height = (totalInterest / total * 100) + '%';
+        document.getElementById('chartPrincipalVal').innerText = formatMoney(amount);
+        document.getElementById('chartInterestVal').innerText = formatMoney(totalInterest);
+
+        // Table
+        const tbody = document.querySelector('#resultTable tbody');
+        tbody.innerHTML = '';
+        // 性能优化：只渲染前50期和最后10期，或者全部渲染（现代手机能扛住360行）
+        // 这里为了完整性全部渲染
+        schedule.forEach(item => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${item.month}</td><td>${formatMoney(item.payment)}</td><td>${formatMoney(item.principal)}</td><td>${formatMoney(item.interest)}</td><td>${formatMoney(item.balance)}</td>`;
+            tbody.appendChild(tr);
+        });
+        
+        // 滚动到结果区
+        resultSection.scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+</body>
+</html>
